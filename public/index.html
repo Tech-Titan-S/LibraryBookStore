@@ -1,0 +1,255 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Library Book Store Management</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <!-- Icons -->
+    <link rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+
+<body>
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+
+        <h2><i class="fas fa-book-open"></i> BookStore</h2>
+
+        <nav>
+            <a href="#dashboard" class="active">
+                <i class="fas fa-home"></i> Dashboard
+            </a>
+
+            <a href="#addBook">
+                <i class="fas fa-plus-circle"></i> Add Book
+            </a>
+
+            <a href="#bookList">
+                <i class="fas fa-book"></i> All Books
+            </a>
+
+            <a href="#bookList">
+                <i class="fas fa-search"></i> Search Books
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            Library Management System
+        </div>
+
+    </aside>
+
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+        <!-- Header -->
+        <header class="topbar">
+
+            <div>
+                <h1>Library Dashboard</h1>
+                <p>Manage your library and bookstore</p>
+            </div>
+
+            <div class="datetime">
+                <i class="far fa-clock"></i>
+                <span id="currentDateTime"></span>
+            </div>
+
+        </header>
+
+
+        <!-- Dashboard -->
+        <section id="dashboard">
+
+            <h2>Overview</h2>
+
+            <div class="stats-container">
+
+                <div class="stat-card">
+                    <i class="fas fa-book"></i>
+                    <h3>Total Books</h3>
+                    <p id="totalBooks">0</p>
+                </div>
+
+                <div class="stat-card">
+                    <i class="fas fa-layer-group"></i>
+                    <h3>Total Stock</h3>
+                    <p id="totalStock">0</p>
+                </div>
+
+                <div class="stat-card">
+                    <i class="fas fa-store"></i>
+                    <h3>Bookstore Books</h3>
+                    <p id="storeBooks">0</p>
+                </div>
+
+                <div class="stat-card">
+                    <i class="fas fa-book-reader"></i>
+                    <h3>Library Books</h3>
+                    <p id="libraryBooks">0</p>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- Add Book Section -->
+        <section id="addBook" class="content-card">
+
+            <h2><i class="fas fa-plus-circle"></i> Add New Book</h2>
+
+            <form id="bookForm">
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+                        <label for="title">Book Title</label>
+                        <input type="text" id="title"
+                            placeholder="Enter book title" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="author">Author Name</label>
+                        <input type="text" id="author"
+                            placeholder="Enter author name" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="category">Category</label>
+                        <select id="category" required>
+                            <option value="">Select Category</option>
+                            <option>Fiction</option>
+    <option>Science</option>
+    <option>Technology</option>
+    <option>History</option>
+    <option>Education</option>
+    <option>Biography</option>
+    <option>Self Help</option>
+    <option>Finance</option>
+    <option>Computer Science</option>
+    <option>Literature</option>
+    <option>Fantasy</option>
+    <option>Business</option>
+    <option>Personal Development</option>
+    <option>Other</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="price">Price (PKR)</label>
+                        <input type="number" id="price"
+                            placeholder="Enter price" min="0" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="quantity">Quantity</label>
+                        <input type="number" id="quantity"
+                            placeholder="Enter quantity" min="0" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="bookType">Book Type</label>
+                        <select id="bookType" required>
+                            <option value="Both">Both</option>
+                            <option value="Library">Library</option>
+                            <option value="Bookstore">Bookstore</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group full-width">
+                        <label for="image">Book Cover Image</label>
+                        <input type="file" id="image"
+                            accept="image/*">
+                    </div>
+
+                </div>
+
+                <!-- Image Preview -->
+                <div class="image-preview">
+                    <img id="previewImage" alt="Book cover preview">
+                </div>
+
+                <div class="form-actions">
+    <button type="submit" class="primary-btn" id="submitBookBtn">
+        <i class="fas fa-plus"></i> Add Book
+    </button>
+
+    <button type="button" class="primary-btn"
+        id="cancelEditBtn" style="display: none;">
+        Cancel Edit
+    </button>
+</div>
+
+            </form>
+
+        </section>
+
+
+        <!-- Book List -->
+        <section id="bookList" class="content-card">
+
+            <h2><i class="fas fa-book"></i> All Books</h2>
+
+            <div class="table-controls">
+
+                <input type="text" id="search"
+                    placeholder="Search by title or author...">
+
+                <select id="sort">
+                    <option value="default">Sort By</option>
+                    <option value="title">Title (A-Z)</option>
+                    <option value="priceLow">Price (Low to High)</option>
+                    <option value="priceHigh">Price (High to Low)</option>
+                    <option value="newest">Newest First</option>
+                </select>
+
+            </div>
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>Image</th>
+                            <th>Title</th>
+                            <th>Author</th>
+                            <th>Category</th>
+                            <th>Price</th>
+                            <th>Quantity</th>
+                            <th>Type</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="booksContainer">
+
+                        <tr>
+                            <td colspan="8" class="empty-message">
+                                No books available yet.
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <script src="script.js"></script>
+
+</body>
+</html>
