@@ -1,16 +1,28 @@
 const mongoose = require("mongoose");
 
-const connectDB = async () => {
-    try {
-        await mongoose.connect(
-            "mongodb://127.0.0.1:27017/LibraryBookStore"
-        );
+let connectionPromise = null;
 
-        console.log("MongoDB Connected Successfully!");
-    } catch (error) {
-        console.log("Database Error:", error.message);
-        process.exit(1);
-    }
+const connectDB = async () => {
+  if (!process.env.MONGO_URI) {
+    throw new Error("MONGO_URI is not defined");
+  }
+
+  if (mongoose.connection.readyState === 1) return;
+
+  if (!connectionPromise) {
+    connectionPromise = mongoose.connect(process.env.MONGO_URI)
+      .then(() => {
+        console.log("HOST:", mongoose.connection.host);
+        console.log("DB:", mongoose.connection.name);
+      })
+      .catch((error) => {
+        connectionPromise = null;
+        console.error("MongoDB Connection Error:", error.message);
+        throw error;
+      });
+  }
+
+  await connectionPromise;
 };
 
 module.exports = connectDB;

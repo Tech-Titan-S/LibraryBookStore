@@ -1,175 +1,95 @@
-
 const express = require("express");
 const router = express.Router();
-
 const multer = require("multer");
-const path = require("path");
-const fs = require("fs");
+const { put, del } = require("@vercel/blob");
 
 const Book = require("../models/Book");
 
-// Image storage configuration
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        cb(null, "uploads/");
-    },
-
-    filename: (req, file, cb) => {
-        const uniqueName =
-            Date.now() + "-" +
-            Math.round(Math.random() * 1E9) +
-            path.extname(file.originalname);
-
-        cb(null, uniqueName);
-    }
-});
-
-// Allow image files only
-const fileFilter = (req, file, cb) => {
-    const allowedTypes = [
-        "image/jpeg",
-        "image/png",
-        "image/jpg",
-        "image/webp"
-    ];
-
-    if (allowedTypes.includes(file.mimetype)) {
-        cb(null, true);
-    } else {
+// Keep the image in memory (Vercel cannot write to uploads/)
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 4 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        const allowed = ["image/jpeg", "image/png", "image/webp"];
+        if (allowed.includes(file.mimetype)) return cb(null, true);
         cb(new Error("Only JPG, PNG and WEBP images are allowed!"));
     }
-};
-
-const upload = multer({
-    storage: storage,
-    fileFilter: fileFilter,
-    limits: {
-        fileSize: 5 * 1024 * 1024
-    }
 });
 
-// Helper to delete old images
-const deleteImage = (imagePath) => {
-    if (!imagePath) return;
+// Upload to Vercel Blob and return the public URL
+const saveImage = async (file) => {
+    const blob = await put(`books/${file.originalname}`, file.buffer, {
+        access: "public",
+        addRandomSuffix: true,
+        contentType: file.mimetype
+    });
+    return blob.url;
+};
 
-    const filename = path.basename(imagePath);
-    const fullPath = path.join(
-        __dirname,
-        "..",
-        "uploads",
-        filename
-    );
-
-    if (fs.existsSync(fullPath)) {
-        fs.unlinkSync(fullPath);
+// Delete a Blob image (a failure here must not break the request)
+const deleteImage = async (url) => {
+    if (!url || !url.startsWith("http")) return;
+    try {
+        await del(url);
+    } catch (error) {
+        console.error("Image delete error:", error.message);
     }
 };
 
-// GET: Get all books
+const fail = (res, status, message) =>
+    res.status(status).json({ success: false, message });
+
+// GET: all books
 router.get("/", async (req, res) => {
     try {
         const { search, bookType, category, sort } = req.query;
-
-        let filter = {};
+        const filter = {};
 
         if (search) {
-            filter.$or = [
-                { title: { $regex: search, $options: "i" } },
-                { author: { $regex: search, $options: "i" } },
-                { category: { $regex: search, $options: "i" } }
-            ];
+            filter.$or = ["title", "author", "category"].map((field) => ({
+                [field]: { $regex: search, $options: "i" }
+            }));
         }
+        if (bookType) filter.bookType = bookType;
+        if (category) filter.category = category;
 
-        if (bookType) {
-            filter.bookType = bookType;
-        }
+        const sorts = {
+            title: { title: 1 },
+            priceLow: { price: 1 },
+            priceHigh: { price: -1 },
+            quantity: { quantity: -1 }
+        };
 
-        if (category) {
-            filter.category = category;
-        }
-
-        let sortOption = { createdAt: -1 };
-
-        if (sort === "title") {
-            sortOption = { title: 1 };
-        } else if (sort === "priceLow") {
-            sortOption = { price: 1 };
-        } else if (sort === "priceHigh") {
-            sortOption = { price: -1 };
-        } else if (sort === "quantity") {
-            sortOption = { quantity: -1 };
-        }
-
-        const books = await Book.find(filter).sort(sortOption);
-
-        res.status(200).json({
-            success: true,
-            count: books.length,
-            books
-        });
-
+        const books = await Book.find(filter).sort(sorts[sort] || { createdAt: -1 });
+        res.json({ success: true, count: books.length, books });
     } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: error.message
-        });
+        fail(res, 500, error.message);
     }
 });
 
-// GET: Get one book by ID
+// GET: one book
 router.get("/:id", async (req, res) => {
     try {
         const book = await Book.findById(req.params.id);
-
-        if (!book) {
-            return res.status(404).json({
-                success: false,
-                message: "Book not found"
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            book
-        });
-
+        if (!book) return fail(res, 404, "Book not found");
+        res.json({ success: true, book });
     } catch (error) {
-        res.status(400).json({
-            success: false,
-            message: "Invalid book ID"
-        });
+        fail(res, 400, "Invalid book ID");
     }
 });
 
-// POST: Add a new book
+// POST: add a book
 router.post("/", upload.single("image"), async (req, res) => {
+    let imageUrl = "";
     try {
-        const {
-            title,
-            author,
-            category,
-            price,
-            quantity,
-            bookType
-        } = req.body;
+        const { title, author, category, price, quantity, bookType } = req.body;
+        const required = [title, author, category, price, quantity, bookType];
 
-        if (
-            !title ||
-            !author ||
-            !category ||
-            price === undefined ||
-            price === "" ||
-            quantity === undefined ||
-            quantity === "" ||
-            !bookType
-        ) {
-            if (req.file) deleteImage(req.file.filename);
-
-            return res.status(400).json({
-                success: false,
-                message: "Please fill in all required fields"
-            });
+        if (required.some((value) => value === undefined || value === "")) {
+            return fail(res, 400, "Please fill in all required fields");
         }
+
+        if (req.file) imageUrl = await saveImage(req.file);
 
         const book = await Book.create({
             title,
@@ -178,106 +98,56 @@ router.post("/", upload.single("image"), async (req, res) => {
             price: Number(price),
             quantity: Number(quantity),
             bookType,
-            image: req.file
-                ? `/uploads/${req.file.filename}`
-                : ""
+            image: imageUrl
         });
 
-        res.status(201).json({
-            success: true,
-            message: "Book added successfully!",
-            book
-        });
-
+        res.status(201).json({ success: true, message: "Book added successfully!", book });
     } catch (error) {
-        if (req.file) deleteImage(req.file.filename);
-
-        res.status(400).json({
-            success: false,
-            message: error.message
-        });
+        await deleteImage(imageUrl);
+        fail(res, 400, error.message);
     }
 });
 
-// PUT: Update a book
+// PUT: update a book
 router.put("/:id", upload.single("image"), async (req, res) => {
+    let newUrl = "";
     try {
         const book = await Book.findById(req.params.id);
+        if (!book) return fail(res, 404, "Book not found");
 
-        if (!book) {
-            if (req.file) deleteImage(req.file.filename);
-
-            return res.status(404).json({
-                success: false,
-                message: "Book not found"
-            });
+        for (const field of ["title", "author", "category", "bookType"]) {
+            if (req.body[field] !== undefined) book[field] = req.body[field];
+        }
+        for (const field of ["price", "quantity"]) {
+            if (req.body[field] !== undefined) book[field] = Number(req.body[field]);
         }
 
-        const {
-            title,
-            author,
-            category,
-            price,
-            quantity,
-            bookType
-        } = req.body;
-
-        if (title !== undefined) book.title = title;
-        if (author !== undefined) book.author = author;
-        if (category !== undefined) book.category = category;
-        if (price !== undefined) book.price = Number(price);
-        if (quantity !== undefined) book.quantity = Number(quantity);
-        if (bookType !== undefined) book.bookType = bookType;
-
+        const oldUrl = book.image;
         if (req.file) {
-            deleteImage(book.image);
-            book.image = `/uploads/${req.file.filename}`;
+            newUrl = await saveImage(req.file);
+            book.image = newUrl;
         }
 
         await book.save();
+        if (newUrl) await deleteImage(oldUrl);
 
-        res.status(200).json({
-            success: true,
-            message: "Book updated successfully!",
-            book
-        });
-
+        res.json({ success: true, message: "Book updated successfully!", book });
     } catch (error) {
-        if (req.file) deleteImage(req.file.filename);
-
-        res.status(400).json({
-            success: false,
-            message: error.message
-        });
+        await deleteImage(newUrl);
+        fail(res, 400, error.message);
     }
 });
 
-// DELETE: Delete a book
+// DELETE: delete a book
 router.delete("/:id", async (req, res) => {
     try {
-        const book = await Book.findById(req.params.id);
+        const book = await Book.findByIdAndDelete(req.params.id);
+        if (!book) return fail(res, 404, "Book not found");
 
-        if (!book) {
-            return res.status(404).json({
-                success: false,
-                message: "Book not found"
-            });
-        }
-
-        deleteImage(book.image);
-
-        await book.deleteOne();
-
-        res.status(200).json({
-            success: true,
-            message: "Book deleted successfully!"
-        });
-
+        await deleteImage(book.image);
+        res.json({ success: true, message: "Book deleted successfully!" });
     } catch (error) {
-        res.status(400).json({
-            success: false,
-            message: error.message
-        });
+        fail(res, 400, error.message);
     }
 });
 
